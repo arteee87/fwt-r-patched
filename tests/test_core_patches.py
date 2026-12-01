@@ -72,9 +72,14 @@ from core.core_patches import (
     GUILD_RAID_CLIENT_CAVE_BYTES,
     GUILD_RAID_DAILY_REWARD_TABLE,
     GUILD_RAID_DAILY_REWARDS,
+    GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE,
+    GUILD_RAID_GEM_BONUS_CAVE_VADDR,
     GUILD_RAID_INSTALL_SITE,
     GUILD_RAID_MERCENARY_CAVE_BYTES,
     GUILD_RAID_MERCENARY_CAVE_VADDR,
+    GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES,
+    GUILD_RAID_MERCENARY_CLIENT_CAVE_VADDR,
+    GUILD_RAID_MERCENARY_GEM_INSTALL_BRANCH,
     GUILD_RAID_MERCENARY_SITE,
     GUILD_RAID_SENTINEL_CAVE,
     GUILD_RAID_SENTINEL_CAVE_BYTES,
@@ -201,6 +206,7 @@ from core.core_patches import (
     apply_single_gem_fang,
     apply_summon_rates,
     apply_worldboss_full_ship_repair,
+    build_guild_raid_gem_bonus_cave,
     encode_arm64_branch,
     seg_offset,
     validate_cave_layout,
@@ -1288,7 +1294,7 @@ def test_reference_all_patch_counts_and_egl_integrity(reference_buffers):
         "mode_drops_x10": 392,
         "devil_boost_x10": 1,
         "battle_arena_fix": 11,
-        "guild_raid_mercenary": 4,
+        "guild_raid_mercenary": 5,
         "guild_raid_reward_x10": 32,
         "lan_redirect": 1,
         "english_localization": 4992,
@@ -1683,7 +1689,7 @@ def test_battle_arena_fix_sites(reference_buffers):
 def test_guild_raid_self_mercenary_site(reference_buffers):
     so_bytes, _ = reference_buffers
     buf = bytearray(so_bytes)
-    assert apply_guild_raid_self_mercenary(buf) == 4
+    assert apply_guild_raid_self_mercenary(buf) == 5
     merc_off = GUILD_RAID_MERCENARY_SITE - 0x4000
     assert bytes(buf[merc_off:merc_off + 4]) == encode_arm64_branch(
         GUILD_RAID_MERCENARY_SITE, GUILD_RAID_MERCENARY_CAVE_VADDR
@@ -1692,6 +1698,18 @@ def test_guild_raid_self_mercenary_site(reference_buffers):
     assert (
         bytes(buf[cave_off:cave_off + len(GUILD_RAID_MERCENARY_CAVE_BYTES)])
         == GUILD_RAID_MERCENARY_CAVE_BYTES
+    )
+    gem_cave = build_guild_raid_gem_bonus_cave()
+    gem_off = seg_offset(GUILD_RAID_GEM_BONUS_CAVE_VADDR)
+    assert len(gem_cave) <= GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE
+    assert bytes(buf[gem_off:gem_off + len(gem_cave)]) == gem_cave
+    client_cave_off = seg_offset(GUILD_RAID_MERCENARY_CLIENT_CAVE_VADDR)
+    assert bytes(
+        buf[client_cave_off:client_cave_off + len(GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES)]
+    ) == GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES
+    assert (
+        GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES[0x38:0x3C]
+        == GUILD_RAID_MERCENARY_GEM_INSTALL_BRANCH
     )
 
 
@@ -1715,6 +1733,7 @@ def test_select_all_rejects_unknown_stub_without_mutating_cave(reference_buffers
     "attr",
     [
         "GUILD_RAID_MERCENARY_CAVE_VADDR",
+        "GUILD_RAID_GEM_BONUS_CAVE_VADDR",
         "RUNE_ROLL_CAVE_VA",
         "SHIM_VADDR",
         "BATTLE_ARENA_SAVE_CAVE_VADDR",

@@ -114,6 +114,7 @@ from core.core_patches import (
     GUILD_RAID_CLIENT_CAVE_BYTES,
     GUILD_RAID_DAILY_REWARD_TABLE,
     GUILD_RAID_DAILY_REWARDS,
+    GUILD_RAID_GEM_BONUS_CAVE_VADDR,
     GUILD_RAID_INSTALL_SITE,
     GUILD_RAID_MERCENARY_CAVE_BYTES,
     GUILD_RAID_MERCENARY_CAVE_VADDR,
@@ -279,6 +280,7 @@ from core.core_patches import (
     _build_dimension_gene_cave,
     _event_shop_count_cave_bytes,
     _stage_prefix,
+    build_guild_raid_gem_bonus_cave,
     encode_arm64_branch,
     find_dev_build_marker,
     inspect_limit_break_table,
@@ -2727,6 +2729,16 @@ def inspect_native_so(so_bytes: bytes | bytearray) -> dict[str, FeatureReport]:
             )
             == GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES
         )
+        gem_bonus_cave = build_guild_raid_gem_bonus_cave()
+        gem_bonus_cave_off = seg_offset(GUILD_RAID_GEM_BONUS_CAVE_VADDR)
+        gem_bonus_cave_ok = (
+            bytes(
+                so_bytes[
+                    gem_bonus_cave_off:gem_bonus_cave_off + len(gem_bonus_cave)
+                ]
+            )
+            == gem_bonus_cave
+        )
         client_hook_off = seg_offset(GUILD_RAID_MERCENARY_CLIENT_HOOK)
         client_hook_ok = bytes(
             so_bytes[client_hook_off:client_hook_off + 4]
@@ -2734,18 +2746,27 @@ def inspect_native_so(so_bytes: bytes | bytearray) -> dict[str, FeatureReport]:
             GUILD_RAID_MERCENARY_CLIENT_HOOK,
             GUILD_RAID_MERCENARY_CLIENT_CAVE_VADDR,
         )
-        active = site_ok and cave_ok and client_cave_ok and client_hook_ok
+        active = (
+            site_ok
+            and cave_ok
+            and client_cave_ok
+            and client_hook_ok
+            and gem_bonus_cave_ok
+        )
         _feature(
             reports,
             "guild_raid_mercenary",
             "Guild Raid Self-Mercenary",
             active,
-            "Active (self projection + client filter)" if active else "Original (Guild-Only)",
+            "Active (self projection + client filter + gem hook installer)"
+            if active
+            else "Original / Partial",
             (
                 f"hook={'ok' if site_ok else 'orig'}, "
                 f"self_projection_cave={'ok' if cave_ok else 'missing'}, "
                 f"client_filter_cave={'ok' if client_cave_ok else 'missing'}, "
-                f"client_filter_hook={'ok' if client_hook_ok else 'orig'}"
+                f"client_filter_hook={'ok' if client_hook_ok else 'orig'}, "
+                f"gem_bonus_entry_installer={'ok' if gem_bonus_cave_ok else 'missing'}"
             ),
         )
     except Exception as exc:

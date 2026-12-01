@@ -103,8 +103,11 @@ IDs are stable references, not positions: never renumber or reuse an ID. If a fe
 | 07.10 | Guild Raid lord skills auto-cast at most once per turn (Fire Support untouched) | `--guild-raid-skill-turn-gate` | `guild_raid_skill_turn_gate` | `var_guild_raid_skill_turn_gate` | Yes |
 
 07.03 uses the configured weekday hero; if absent or invalid, it keeps the
-selected guild mercenary. A hero without a costume remains valid. Socketed gem
-bonuses are still under investigation and are not yet guaranteed.
+selected guild mercenary. A hero without a costume remains valid. The runtime
+hook on `GetBonusAttributes` resolves a negative clone ID to one owned source
+equipment row and copies its complete `GemAttributes` object into the clone;
+ambiguous or missing matches keep the stock result. Device validation confirms
+menu and Practice Battle stats plus persistence across restart.
 
 ## 08 — Language, network and build
 

@@ -59,6 +59,21 @@ from core.guild_raid_fire_support import (
     CAVE_VADDR as GUILD_RAID_FIRE_SUPPORT_CAVE_VADDR,
 )
 from core.guild_raid_fire_support import apply_guild_raid_fire_support
+from core.guild_raid_gem_bonus import (
+    GEM_BONUS_CAVE_MAX_SIZE as GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE,
+)
+from core.guild_raid_gem_bonus import (
+    GEM_BONUS_CAVE_ORIGINAL_SHA256 as GUILD_RAID_GEM_BONUS_CAVE_ORIGINAL_SHA256,
+)
+from core.guild_raid_gem_bonus import (
+    GEM_BONUS_CAVE_VADDR as GUILD_RAID_GEM_BONUS_CAVE_VADDR,
+)
+from core.guild_raid_gem_bonus import (
+    MERCENARY_CLIENT_FORWARD_BRANCH as GUILD_RAID_MERCENARY_GEM_INSTALL_BRANCH,
+)
+from core.guild_raid_gem_bonus import (
+    build_guild_raid_gem_bonus_cave,
+)
 from core.guild_raid_protection_persist import (
     CAVE_SIZE as GUILD_RAID_PROTECTION_PERSIST_CAVE_SIZE,
 )
@@ -750,24 +765,28 @@ GUILD_RAID_MERCENARY_CLIENT_CAVE_VADDR = CAMPAIGN_CAVE_BASE + 0x3C4  # 0xB336D8
 GUILD_RAID_MERCENARY_CLIENT_CAVE_ORIGINAL_SHA256 = (
     "bf1883efcf2eb2d7f1adadd035e82cdfe114f34d3a5f330d2e2600c0ed746bc1"
 )
-GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES = bytes.fromhex(
-    "ff0301d1"  # sub  sp, sp, #0x40
-    "fd7b02a9"  # stp  x29, x30, [sp, #0x20]
-    "88050090"  # adrp x8, #0xBE3000
-    "00cd43f9"  # ldr  x0, [x8, #0x798]     (cached libil2cpp base)
-    "01448a52"  # mov  w1, #0x5220
-    "c13da072"  # movk w1, #0x1ee, lsl #16
-    "22010010"  # adr  x2, #0xB33714        (expected client bytes)
-    "23010010"  # adr  x3, #0xB33718        (replacement bytes)
-    "24008052"  # mov  w4, #1
-    "e5630091"  # add  x5, sp, #0x18        (status byte on the stack)
-    "1708fe97"  # bl   0xAB575C
-    "fd7b42a9"  # ldp  x29, x30, [sp, #0x20]
-    "ff030191"  # add  sp, sp, #0x40
-    "f44f45a9"  # ldp  x20, x19, [sp, #0x50]  (original instruction)
-    "1dfffd17"  # b    0xAB3384
-    "e0070054"  # expected: b.eq 0x1ee531c
-    "1f2003d5"  # replacement: nop
+GUILD_RAID_MERCENARY_CLIENT_CAVE_BYTES = (
+    bytes.fromhex(
+        "ff0301d1"  # sub  sp, sp, #0x40
+        "fd7b02a9"  # stp  x29, x30, [sp, #0x20]
+        "88050090"  # adrp x8, #0xBE3000
+        "00cd43f9"  # ldr  x0, [x8, #0x798]     (cached libil2cpp base)
+        "01448a52"  # mov  w1, #0x5220
+        "c13da072"  # movk w1, #0x1ee, lsl #16
+        "22010010"  # adr  x2, #0xB33714        (expected client bytes)
+        "23010010"  # adr  x3, #0xB33718        (replacement bytes)
+        "24008052"  # mov  w4, #1
+        "e5630091"  # add  x5, sp, #0x18        (status byte on the stack)
+        "1708fe97"  # bl   0xAB575C
+        "fd7b42a9"  # ldp  x29, x30, [sp, #0x20]
+        "ff030191"  # add  sp, sp, #0x40
+        "f44f45a9"  # ldp  x20, x19, [sp, #0x50]  (original instruction)
+    )
+    + GUILD_RAID_MERCENARY_GEM_INSTALL_BRANCH
+    + bytes.fromhex(
+        "e0070054"  # expected: b.eq 0x1ee531c
+        "1f2003d5"  # replacement: nop
+    )
 )
 GUILD_RAID_MERCENARY_CAVE_ORIGINAL_SHA256 = (
     "dfe2c5bfff86cd15eedf6c86105905d45ffd434809ef8e3f728d67859c2eff0b"
@@ -2002,7 +2021,7 @@ EXPECTED_PATCH_COUNTS = {
     "campaign_shop_discount": 104,
     "mode_drops_x10": WORLDBOSS_CYCLE_REWARD_TARGET_COUNT + 1 + 1 + 126 + 82 + RIDDLE_ROW_COUNT + 3 + 1,
     "battle_arena_fix": len(ARENA_WEEK_STATE_SITES) + 1 + 4 + 3,
-    "guild_raid_mercenary": 4,
+    "guild_raid_mercenary": 5,
     "guild_raid_reward_x10": 32,
     "event_discount": 122,
     "event_gene_unlimited": EXPECTED_EVENT_GENE_ROWS,
@@ -3619,6 +3638,11 @@ def validate_cave_layout() -> None:
         "guild_raid_mercenary",
         GUILD_RAID_MERCENARY_CAVE_VADDR,
         GUILD_RAID_MERCENARY_CAVE_VADDR + len(GUILD_RAID_MERCENARY_CAVE_BYTES),
+    ))
+    common_ranges.append((
+        "guild_raid_gem_bonus_client",
+        GUILD_RAID_GEM_BONUS_CAVE_VADDR,
+        GUILD_RAID_GEM_BONUS_CAVE_VADDR + GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE,
     ))
     common_ranges.append((
         "gold_cylinder_x10",
@@ -7324,9 +7348,10 @@ def apply_guild_raid_self_mercenary(buf: bytearray) -> int:
 
     Installs the weekday-aware self projection cave at ``0x930100`` -> ``0xB34860``
     (filling the projection from ownership lists, or resuming the selected stock
-    hire when no valid weekday hero exists) and removes the client-side self
-    filter (RVA ``0x1EE5220``) through a post-covault cave (``0xAB3380`` ->
-    ``0xB336D8``).
+    hire when no valid weekday hero exists), removes the client-side self filter
+    (RVA ``0x1EE5220``), and copies source gem attributes into the temporary
+    equipment IDs used by the Guild Raid client before ``StatContainer`` reads
+    them.
     """
     changed = 0
 
@@ -7351,6 +7376,18 @@ def apply_guild_raid_self_mercenary(buf: bytearray) -> int:
             "guild raid mercenary cave",
         )
         changed += 1
+
+    gem_bonus_cave = build_guild_raid_gem_bonus_cave()
+    if len(gem_bonus_cave) > GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE:
+        raise RuntimeError(
+            "Guild Raid gem bonus client cave exceeds its reserved range"
+        )
+    changed += _write_recycle_cave(
+        buf,
+        GUILD_RAID_GEM_BONUS_CAVE_VADDR,
+        gem_bonus_cave,
+        GUILD_RAID_GEM_BONUS_CAVE_ORIGINAL_SHA256,
+    )
 
     offset = seg_offset(GUILD_RAID_MERCENARY_SITE)
     replacement = encode_arm64_branch(
@@ -7924,4 +7961,3 @@ def apply_all_patches(
         applied=applied,
         warnings=warnings,
     )
-

@@ -324,3 +324,53 @@ hired_runes   : 3 | hired_soulgears: 3
 pristine `.so`, so a failing builder can be bisected without touching `core_patches` or the recorded
 cave digest. `tools/probe_guild_hire.py` backs the state up, sends the request and restores the save
 (`REQ_START_GAME_GUILD` does mutate it: `522d51a8…` → `333d28d7…` → restored).
+
+## Gem bonuses on cloned equipment (2026-11-30)
+
+The Guild Raid client does not hand the owned equipment objects to the battle directly: it clones
+them into temporary `InventoryEquipmentData` instances with synthetic negative instance IDs
+(measured in the `-9223372036854772xxx` range). `InventoryGemsManager.m_equipGems` did contain
+entries for those clone IDs, but every `GemAttributes` field was zero, so the mercenary screen
+showed the sockets while `StatContainer` added no stats in battle. In the measured save the gemmed
+source rows were `6081`–`6083` and `6099`–`6101`; their clones carried zero attributes.
+
+The bridge occupies a 1272-byte checked span at `0xB30B24` (the free tail of the dead
+`AbstractManglingParser::parseEncoding` function, `0xB301F8..0xB3101C`). It is entered from the
+existing post-Covault client cave:
+
+```
+0xAB3380 -> 0xB336D8 (client filter) -> 0xB33710 -> 0xB30B24 (gem bridge) -> 0xAB3384
+```
+
+The installer patches the shared `InventoryGemsManager.GetBonusAttributes` entry at client RVA
+`0x1EF0168`, rather than one StatContainer call site. The trampoline replays the displaced first
+instruction (`str x21, [sp, #-0x30]!`) and branches to `0x1EF016C`. The wrapper calls the stock
+getter first. For a negative ID with an empty result, it dispatches on the saved caller LR:
+six of the eight traced consumers keep the equipment clone in `x23` (HP, DEF, Dodge, Hit Rate,
+Counter Rate, Counter Damage), while ATK and Crit Rate keep it in `x24`. It verifies the selected
+object's `_instanceId` matches the requested ID, then walks
+`InventoryEquipmentManager.get_instance().usedEquipmentItems`. It requires one row with the same
+`EquipTable` pointer and five immutable fields (`InventoryEquipmentData` offsets `0x108..0x118`),
+calls the original getter through the trampoline with the source ID, then copies its nine
+gem fields into the clone's own `GemAttributes` object and returns that object.
+
+No unique source row or matching clone context means the wrapper returns the stock result. Ordinary
+positive IDs always use the stock getter unchanged. Since the hook is on the shared getter entry,
+all eight traced stat consumers (HP, ATK, DEF, Crit Rate, Dodge, Counter Rate, Hit Rate, Counter
+Damage) use the same wrapper, and all eight caller sites are traced. MP (`0x4C`) is copied but no MP
+consumer has been traced. Debug builds (`GEM_BONUS_DEBUG_LOG = True`) emit `MISS i=<id> r=<code>`
+(`1=caller`, `2=context`, `3=no-source`, `4=ambiguous/conflicting`,
+`5=source-null`, `6=source-empty`) so fail-closed clones are visible. Device
+validation confirms the mercenary menu totals, Practice Battle stats, and persistence across restart.
+
+Known limitation/TODO: source matching uses `EquipTable` pointer + five immutable fields
+(`0x108..0x118`), so gemmed items can still miss when the runtime mercenary projection selects a
+different physical item with identical fields but zero/conflicting `GemAttributes`, or when the
+mercenary equipment set differs from the hero's normal active preset at battle start. A stronger
+fix would capture the original equipped source ID during mercenary projection/clone creation and
+prefer it in the hook, while keeping fail-closed behavior for ambiguous/conflicting cases.
+
+The installer chain is disjoint from the existing `0xB30990` skill-turn-gate cave and the
+`0xB30538` Merlin cave; `validate_cave_layout()` reserves `0xB30B24..0xB3101C` (1,272 bytes,
+written and checked). `tests/test_guild_raid_gem_bonus.py` emulates hook installation,
+caller-context dispatch, the trampoline, source lookup, copy semantics, and fail-closed cases.

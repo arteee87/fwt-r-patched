@@ -257,7 +257,7 @@ Status legend:
 | 24 | `mode_drops_x10` | 10x Mode Drops (6 Modes) | SO + assets | Unknown Paradise (`0x75EB90` 10x weekly, `0x8E69F4` 500+500 daily scales; event `10002` `0x75F6C0` preserved for Mobile Repair Shop), Honor grant `0x83FCF0` + rank points `0x95563C`, Dimension (`0x94B528`, genes `0x83C1E4`/`0x83C25C`), Nephthys item cave `0xB33734`, Library, Lost Island | Active (daily 500+500 scales, 10x weekly, Honor 60 coins / x2 points, Instant Repair preserved) |
 | 25 | `battle_arena_fix` | Battle Arena Team Save Fix | SO | `0x95C698`, `0x95C750`, `0x95CAB0`, `0x8B5288`; PvP hooks `0x83A384`/`0x83A21C` -> caves `0xAC81B0`/`0xAC8200` | Active/validated |
 | 25b | `battle_arena_save_fix` | Battle Arena Save (client hook) | SO installs client patch | late site `0xAB337C` (covault finalization epilogue) -> cave `0xB33634`; base from global `0xBE3798`; client RVA `0x1AA6FCC` `88029f9a` -> `e80314aa` (`mov x8, x20`) | Active/validated at runtime (client memory patched, no covault abort, 2026-11-10) |
-| 26 | `guild_raid_mercenary` | Guild Raid Self-Mercenary | SO | hook `0x930100` -> cave `0xB34860`; reads the weekday hero and filters owned equipment, runes, costume and soulgears; when absent or invalid, resumes the selected stock hire | Active; no-costume and missing-weekday cases validated on emulator |
+| 26 | `guild_raid_mercenary` | Guild Raid Self-Mercenary | SO | hook `0x930100` -> cave `0xB34860`; reads the weekday hero and filters owned equipment, runes, costume and soulgears; when absent or invalid, resumes the selected stock hire; client filter `0xAB3380` -> `0xB336D8` -> `0xB33710` -> gem cave `0xB30B24` -> `0xAB3384`; runtime installer hooks `InventoryGemsManager.GetBonusAttributes` entry `0x1EF0168` and trampolines through the displaced prologue | Active; no-costume and missing-weekday cases validated on emulator; function-entry bridge emulated; device validation confirms menu and Practice Battle stats plus persistence |
 | 27 | `event_limits_daily` | Daily Event Shop Limits | SO + assets | JSON `limit_type=3` and `limit_type=4` -> `1`; client `shopdata*.unity3d` and `shopcontentsdata*.unity3d` type 3/4 -> 1 | Active (2.5.36; 1,423 server rows + event-shop counter hook + every localized client table) |
 | 28 | `no_equip_drops` | Remove Equipment Drops | SO | stage table `0x71D900`, `equip_chance` at `+40` | Active/validated (431 stages, 2026-11-08) |
 | 29 | `recycle_hammer_rewards` | Recycling Capsules Give Transcendence Tickets | SO | grade `0x89CCD0` -> `0xAC8240`; pick `0x9A3240` -> `0xAC8290`; completion `0x89D150` -> `0xB333A0`; selector `0x89CEF8` -> `0xB33820` | Removed in 2.5.35; historical only |
@@ -738,14 +738,42 @@ bootstrap's integrity contract must be updated in the same build:
   `equipments`, `runes`, and `soulgears` by `crs_idx` to populate all 7
   `GuildBattleHiredProjection` slots. Missing costumes retain JSON `null`; a
   missing or invalid configured hero resumes the stock path for the selected
-  guild member. Socketed gem bonuses remain under investigation.
+  guild member.
 - **Client filter removal**: post-covault hook `0xAB3380` jumps to a **68-byte**
   client cave at `0xB336D8` (tail of the shared `0xF0`-byte `0xB33634` slot),
   patching client RVA `0x1EE5220` so the player appears in the selectable Guild
   Raid mercenary list.
+- **Gem bonus bridge**: Guild Raid clones equipment with synthetic negative
+  instance IDs, leaving the clone's `GemAttributes` empty. The **1272-byte**
+  checked cave span at `0xB30B24` (remaining dead
+  `AbstractManglingParser::parseEncoding` tail) installs a function-entry hook
+  on `InventoryGemsManager.GetBonusAttributes` at client RVA `0x1EF0168`.
+  Its trampoline replays the displaced first instruction
+  (`str x21, [sp, #-0x30]!`) and resumes at `0x1EF016C`. The wrapper calls the
+  original getter first; for an empty negative-ID result, it dispatches on the
+  caller return RVA to recover the clone from preserved `x23` (HP, DEF, Dodge,
+  Hit Rate, Counter Rate, Counter Damage) or `x24` (ATK and Crit Rate), then
+  verifies its instance ID. Unknown
+  caller sites fail closed without dereferencing a context register. It finds
+  one owned source row by `EquipTable` pointer and immutable fields, and
+  copies the source row's nine gem fields into the clone's own `GemAttributes`
+  object and returns that object, so the clone cache is populated for later
+  callers. Missing/ambiguous matches or a missing clone context fail closed
+  to the stock result. Because the hook is at the shared getter entry, it is
+  intended to supply every `GemAttributes` field to the eight traced stat
+  consumers (HP, ATK, DEF, Crit Rate, Dodge, Counter Rate, Hit Rate, Counter
+  Damage) rather than patching only the HP call site; MP (`0x4C`) is copied but
+  has no traced consumer. All eight caller sites are traced. Debug builds log
+  fail-closed cases as `MISS i=<id> r=<code>`
+  (`1=caller`, `2=context`, `3=no-source`, `4=ambiguous/conflicting`,
+  `5=source-null`, `6=source-empty`); conflicting duplicate-gear sources
+  surface as `4`. Device validation
+  confirms the mercenary menu totals, Practice Battle stats,
+  and persistence across restart. The existing client cave enters the installer
+  at `0xB33710` and continues at `0xAB3384`.
 - Because the 68-byte client cave occupies the tail of `0xB33634`,
   `guild_raid_mercenary` remains mutually exclusive with `select_all_4_5`.
-- Reference count: **4** changed items (2 caves + 2 hooks).
+- Reference count: **5** changed items (3 caves + 2 hooks).
 
 #### 27. `event_limits_daily` — Daily Event Shop Limits
 
@@ -1702,7 +1730,7 @@ Candidate client RVAs for future hooks:
 - [x] `ship_parts_90_off` (originally 2.5.4 `ship_parts_half`): part 1 level 1→2 charged 2,500 gold in 2.5.4, raised to 90% off (500 gold, original 5,000) in 2.5.5.
 - [x] `crystal_skill_90_off`: skill 1 level 1→2 charged 5 Kraken Scales
       (590 → 585).
-- [x] `guild_raid_mercenary`: weekday-aware self-projection cave moved to `0xB34860` (`itanium_demangle::AbstractManglingParser::parseUnnamedTypeName`), plus post-covault client filter cave at `0xAB3380` -> `0xB336D8` (RVA `0x1EE5220`).
+- [x] `guild_raid_mercenary`: weekday-aware self-projection cave at `0xB34860` (`itanium_demangle::AbstractManglingParser::parseUnnamedTypeName`), post-Covault client filter cave at `0xAB3380` -> `0xB336D8` (RVA `0x1EE5220`), and shared `GetBonusAttributes` function-entry hook at client RVA `0x1EF0168` via trampoline in `0xB30B24`.
 - [x] Multi Extraction item-cave `x21` flag replaced by a stack flag.
 - [x] `stamina_cashback` *(removed in 2.5.35; superseded by `stamina_cost_half`)*: the
       host companion approach was **blocked** by read-only `UPDATE_STAMINA_TIME`
