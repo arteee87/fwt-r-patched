@@ -10,13 +10,16 @@ import pytest
 from core.guild_raid_gem_bonus import (
     ANDROID_LOG_PRINT,
     ARRAY_ITEMS_OFFSET,
+    CAPTURE_SITE_RVA,
     EQUIPMENT_MANAGER_GET_INSTANCE_RVA,
     EQUIPMENT_MANAGER_USED_ITEMS_OFFSET,
     GEM_BONUS_CALLER_X23_RETURN_RVAS,
     GEM_BONUS_CALLER_X24_RETURN_RVAS,
     GEM_BONUS_CAVE_MAX_SIZE,
     GEM_BONUS_CAVE_VADDR,
+    GEM_BONUS_INSTALL_CONTINUATION,
     GEM_ORIGIN_CAVE_VADDR,
+    GEM_ORIGIN_TABLE_VADDR,
     GET_BONUS_ATTRIBUTES_ORIGINAL,
     GET_BONUS_ATTRIBUTES_RVA,
     IL2CPP_BASE_CACHE,
@@ -119,14 +122,14 @@ def test_installer_targets_getter_entry_with_unlinked_branch() -> None:
     stack = 0x80000000
     cave_address = server_base + GEM_BONUS_CAVE_VADDR
     helper = server_base + PATCH_IL2CPP_HELPER
-    continuation = server_base + 0xAB3384
+    continuation = server_base + GEM_BONUS_INSTALL_CONTINUATION
 
     uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     for address, size in (
-        (server_base + 0xAB3000, 0x3000),
-        (server_base + 0xB30000, 0x2000),
-        (server_base + 0xBE3000, 0x2000),
-        (server_base + 0xBE6000, 0x1000),
+        (server_base + (GEM_BONUS_INSTALL_CONTINUATION & ~0xFFF), 0x3000),
+        (server_base + (GEM_BONUS_CAVE_VADDR & ~0xFFF), 0x2000),
+        (server_base + (IL2CPP_BASE_CACHE & ~0xFFF), 0x2000),
+        (server_base + (GEM_ORIGIN_TABLE_VADDR & ~0xFFF), 0x1000),
         (stack, 0x10000),
     ):
         _map(uc, address, size)
@@ -159,7 +162,7 @@ def test_installer_targets_getter_entry_with_unlinked_branch() -> None:
                     b"guild-raid-gem-bonus-entry"
                 )
                 seen["branch"] = instruction
-            elif rva == 0x16041C0:
+            elif rva == CAPTURE_SITE_RVA:
                 pass
             else:
                 raise AssertionError(f"unexpected installer RVA {rva:#x}")
@@ -224,9 +227,9 @@ def _run_wrapper(
     for address, size in (
         (server_base + GEM_BONUS_CAVE_VADDR, 0x1000),
         (server_base + GEM_ORIGIN_CAVE_VADDR, 0x1000),
-        (server_base + 0xB46000, 0x1000),
-        (server_base + 0xBE3000, 0x2000),
-        (server_base + 0xBE6000, 0x1000),
+        (server_base + (ANDROID_LOG_PRINT & ~0xFFF), 0x1000),
+        (server_base + (IL2CPP_BASE_CACHE & ~0xFFF), 0x2000),
+        (server_base + (GEM_ORIGIN_TABLE_VADDR & ~0xFFF), 0x1000),
         (stack, 0x10000),
         (0x50000000, 0x10000),
         (entry & ~0xFFF, 0x2000),

@@ -8,13 +8,49 @@ owned source row and returns its GemAttributes object for every caller/stat.
 from __future__ import annotations
 
 import struct
+from dataclasses import dataclass
 from functools import lru_cache
+
+
+@dataclass(frozen=True)
+class GuildRaidGemLayout:
+    """Single descriptor for every Guild Raid gem-bridge address.
+
+    Relocating the whole feature is a one-line edit of the module-level
+    ``GUILD_RAID_GEM_LAYOUT`` instance below; every derived constant, ADRP
+    immediate, branch offset and cave base reads from it.
+    """
+
+    cave_base: int  # gem-bonus installer cave (code, libfwt .so VA)
+    cave_max_size: int
+    origin_cave_base: int  # capture/lookup/reset cave (code, libfwt .so VA)
+    origin_cave_max_size: int
+    side_table_base: int  # RW scratch table (libfwt .so VA)
+    side_table_entries: int
+    side_table_entry_size: int
+    capture_site_rva: int  # client libil2cpp RVA patched for capture
+    get_bonus_rva: int  # InventoryGemsManager.GetBonusAttributes RVA
+    forward_site: int  # MERCENARY_CLIENT_FORWARD_SITE
+
+
+GUILD_RAID_GEM_LAYOUT = GuildRaidGemLayout(
+    cave_base=0xB30B24,
+    cave_max_size=0x4F8,
+    origin_cave_base=0xB3101C,
+    origin_cave_max_size=0x3E4,
+    side_table_base=0xBE62D8,
+    side_table_entries=128,
+    side_table_entry_size=16,
+    capture_site_rva=0x16041C0,
+    get_bonus_rva=0x1EF0168,
+    forward_site=0xB33710,
+)
 
 PATCH_IL2CPP_HELPER = 0xAB575C
 IL2CPP_BASE_CACHE = 0xBE3798
 
-GEM_BONUS_CAVE_VADDR = 0xB30B24
-GEM_BONUS_CAVE_MAX_SIZE = 0x4F8
+GEM_BONUS_CAVE_VADDR = GUILD_RAID_GEM_LAYOUT.cave_base
+GEM_BONUS_CAVE_MAX_SIZE = GUILD_RAID_GEM_LAYOUT.cave_max_size
 GEM_BONUS_CAVE_PATCH_SIZE = GEM_BONUS_CAVE_MAX_SIZE
 GEM_BONUS_CAVE_ORIGINAL_SHA256 = (
     "b874252769faa9cd51faa3122fddaea1ffe613a42522c7c25205ee883225d1ac"
@@ -22,17 +58,21 @@ GEM_BONUS_CAVE_ORIGINAL_SHA256 = (
 ANDROID_LOG_PRINT = 0xB464B0
 GEM_BONUS_DEBUG_LOG = False
 GEM_BONUS_INSTALL_CONTINUATION = 0xAB3384
-MERCENARY_CLIENT_FORWARD_SITE = 0xB33710
+MERCENARY_CLIENT_FORWARD_SITE = GUILD_RAID_GEM_LAYOUT.forward_site
 
-GEM_ORIGIN_CAVE_VADDR = 0xB3101C
-GEM_ORIGIN_CAVE_MAX_SIZE = 0x3E4
-GEM_ORIGIN_TABLE_VADDR = 0xBE62D8
-GEM_ORIGIN_TABLE_SIZE = 0x800
-GEM_ORIGIN_TABLE_ENTRIES = 128
+GEM_ORIGIN_CAVE_VADDR = GUILD_RAID_GEM_LAYOUT.origin_cave_base
+GEM_ORIGIN_CAVE_MAX_SIZE = GUILD_RAID_GEM_LAYOUT.origin_cave_max_size
+GEM_ORIGIN_TABLE_VADDR = GUILD_RAID_GEM_LAYOUT.side_table_base
+GEM_ORIGIN_TABLE_SIZE = (
+    GUILD_RAID_GEM_LAYOUT.side_table_entries
+    * GUILD_RAID_GEM_LAYOUT.side_table_entry_size
+)
+GEM_ORIGIN_TABLE_ENTRIES = GUILD_RAID_GEM_LAYOUT.side_table_entries
 GEM_ORIGIN_RESET_SIZE = 0x40
 GEM_ORIGIN_LOOKUP_SIZE = 0x80
 
-GET_BONUS_ATTRIBUTES_RVA = 0x1EF0168
+GET_BONUS_ATTRIBUTES_RVA = GUILD_RAID_GEM_LAYOUT.get_bonus_rva
+CAPTURE_SITE_RVA = GUILD_RAID_GEM_LAYOUT.capture_site_rva
 GET_BONUS_ATTRIBUTES_ORIGINAL = bytes.fromhex("f50f1df8")
 GEMS_MANAGER_GET_INSTANCE_RVA = 0x1EF3778
 EQUIPMENT_MANAGER_GET_INSTANCE_RVA = 0x1EF1DFC
@@ -178,9 +218,20 @@ def _gem_attributes_equal(left: str, right: str, different_label: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def build_guild_raid_gem_bonus_cave() -> bytes:
+def build_guild_raid_gem_bonus_cave(
+    *,
+    cave_base: int | None = None,
+    side_table_base: int | None = None,
+    origin_cave_base: int | None = None,
+) -> bytes:
     """Build the installer, shared getter wrapper, and original-entry trampoline."""
     from keystone import KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN, Ks
+
+    resolved_cave_base = cave_base if cave_base is not None else GEM_BONUS_CAVE_VADDR
+    resolved_origin_base = (
+        origin_cave_base if origin_cave_base is not None else GEM_ORIGIN_CAVE_VADDR
+    )
+    resolved_origin_lookup = resolved_origin_base + GEM_ORIGIN_RESET_SIZE
 
     original_word = int.from_bytes(GET_BONUS_ATTRIBUTES_ORIGINAL, "little")
     function_continuation_rva = GET_BONUS_ATTRIBUTES_RVA + 4
@@ -231,7 +282,7 @@ gem_bonus_miss_context:
     b gem_bonus_miss
 gem_bonus_context_ok:
     mov x0, x20
-    bl #0xB3105C
+    bl #{resolved_origin_lookup:#x}
     str x0, [sp, #0x98]"""
         source_done_check = """cmp w8, #1
     b.eq source_resolved
@@ -249,7 +300,7 @@ source_resolved:"""
     cmp x8, x20
     b.ne lookup_return_stock
     mov x0, x20
-    bl #0xB3105C
+    bl #{resolved_origin_lookup:#x}
     str x0, [sp, #0x98]"""
         source_done_check = """cmp w8, #1
     b.ne lookup_return_stock"""
@@ -283,8 +334,8 @@ gem_bonus_miss_format:
         capture_installer_reset = ""
         capture_installer_patch = ""
     else:
-        capture_installer_reset = "    bl #0xB3101C"
-        _mov_lines = _mov_u32("w1", 0x16041C0)
+        capture_installer_reset = f"    bl #{resolved_origin_base:#x}"
+        _mov_lines = _mov_u32("w1", CAPTURE_SITE_RVA)
         capture_installer_patch = (
             "    mov x0, x19\n"
             + "    " + _mov_lines + "\n"
@@ -492,7 +543,7 @@ gem_bonus_hook_name:
 {debug_strings}"""
     code, count = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(
         source,
-        addr=GEM_BONUS_CAVE_VADDR,
+        addr=resolved_cave_base,
     )
     if not count or code is None:
         raise RuntimeError("Keystone failed to assemble Guild Raid gem bonus cave")
@@ -508,16 +559,28 @@ gem_bonus_hook_name:
         )
     return cave
 
-def build_guild_raid_gem_origin_cave() -> bytes:
-    """Build the side-table capture/lookup/reset cave at 0xB3101C."""
+def build_guild_raid_gem_origin_cave(
+    *,
+    cave_base: int | None = None,
+    side_table_base: int | None = None,
+) -> bytes:
+    """Build the side-table capture/lookup/reset cave."""
     from keystone import KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN, Ks
+
+    resolved_cave_base = cave_base if cave_base is not None else GEM_ORIGIN_CAVE_VADDR
+    resolved_side_table_base = (
+        side_table_base if side_table_base is not None else GEM_ORIGIN_TABLE_VADDR
+    )
+    side_table_page = resolved_side_table_base & ~0xFFF
+    side_table_offset = resolved_side_table_base & 0xFFF
+    table_size = GEM_ORIGIN_TABLE_SIZE
 
     nop = bytes.fromhex("1f2003d5")
 
-    reset_src = """
-    adrp x8, 0xBE6000
-    add x8, x8, #0x2D8
-    add x9, x8, #0x800
+    reset_src = f"""
+    adrp x8, {side_table_page:#x}
+    add x8, x8, #{side_table_offset:#x}
+    add x9, x8, #{table_size:#x}
     mov x10, xzr
 reset_loop:
     str x10, [x8], #0x10
@@ -526,18 +589,18 @@ reset_loop:
     ret
     """
     code, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(
-        reset_src, addr=GEM_ORIGIN_CAVE_VADDR
+        reset_src, addr=resolved_cave_base
     )
     reset_bytes = bytes(code)
     if len(reset_bytes) > GEM_ORIGIN_RESET_SIZE:
         raise ValueError(f"gem origin reset is {len(reset_bytes)} bytes")
     reset_bytes += nop * ((GEM_ORIGIN_RESET_SIZE - len(reset_bytes)) // 4)
 
-    lookup_base = GEM_ORIGIN_CAVE_VADDR + GEM_ORIGIN_RESET_SIZE
-    lookup_src = """
+    lookup_base = resolved_cave_base + GEM_ORIGIN_RESET_SIZE
+    lookup_src = f"""
     and w1, w0, #0x7F
-    adrp x2, 0xBE6000
-    add x2, x2, #0x2D8
+    adrp x2, {side_table_page:#x}
+    add x2, x2, #{side_table_offset:#x}
     mov w3, wzr
 lookup_probe:
     add x4, x2, w1, uxtw #4
@@ -577,8 +640,8 @@ lookup_hit:
     b.ge capture_store
     str x10, [sp]
     and w12, w8, #0x7F
-    adrp x13, 0xBE6000
-    add x13, x13, #0x2D8
+    adrp x13, {side_table_page:#x}
+    add x13, x13, #{side_table_offset:#x}
     mov w14, wzr
 capture_probe:
     add x15, x13, w12, uxtw #4
@@ -592,7 +655,7 @@ capture_probe:
     cmp w14, #128
     b.lo capture_probe
     mov x17, x13
-    add x9, x13, #0x800
+    add x9, x13, #{table_size:#x}
     mov x10, xzr
 capture_reset_loop:
     str x10, [x17], #0x10
