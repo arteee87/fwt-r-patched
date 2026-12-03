@@ -1689,7 +1689,7 @@ def test_battle_arena_fix_sites(reference_buffers):
 def test_guild_raid_self_mercenary_site(reference_buffers):
     so_bytes, _ = reference_buffers
     buf = bytearray(so_bytes)
-    assert apply_guild_raid_self_mercenary(buf) == 5
+    assert apply_guild_raid_self_mercenary(buf) == 6
     merc_off = GUILD_RAID_MERCENARY_SITE - 0x4000
     assert bytes(buf[merc_off:merc_off + 4]) == encode_arm64_branch(
         GUILD_RAID_MERCENARY_SITE, GUILD_RAID_MERCENARY_CAVE_VADDR
