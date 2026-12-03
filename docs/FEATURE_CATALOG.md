@@ -109,6 +109,10 @@ equipment row and copies its complete `GemAttributes` object into the clone;
 ambiguous or missing matches keep the stock result. Device validation confirms
 menu and Practice Battle stats plus persistence across restart.
 
+Hook sites: 2 (`InventoryGemsManager.GetBonusAttributes` entry `0x1EF0168` and capture site
+`0x16041C0`). Reference patch count for `guild_raid_mercenary`: 6 writes. MP (`0x4C`) is copied
+by the bridge but no MP consumer has been traced (factual observation; no fix attempted).
+
 ## 08 — Language, network and build
 
 | ID | Feature | CLI | PatchOptions field | GUI variable | `--all` |

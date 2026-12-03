@@ -334,12 +334,13 @@ entries for those clone IDs, but every `GemAttributes` field was zero, so the me
 showed the sockets while `StatContainer` added no stats in battle. In the measured save the gemmed
 source rows were `6081`–`6083` and `6099`–`6101`; their clones carried zero attributes.
 
-The bridge occupies a 1272-byte checked span at `0xB30B24` (the free tail of the dead
-`AbstractManglingParser::parseEncoding` function, `0xB301F8..0xB3101C`). It is entered from the
+The bridge occupies a 1252-byte checked span at `0xB35DE4` (dead code
+`AbstractManglingParser::parseTemplateParamDecl`). It was relocated from `0xB30B24` to avoid the
+hero-mark stub region `0xB30B24..0xB30BC4`; the original tail `0xB30BC4..0xB3101C` stays free. It is entered from the
 existing post-Covault client cave:
 
 ```
-0xAB3380 -> 0xB336D8 (client filter) -> 0xB33710 -> 0xB30B24 (gem bridge) -> 0xAB3384
+0xAB3380 -> 0xB336D8 (client filter) -> 0xB33710 -> 0xB35DE4 (gem bridge) -> 0xAB3384
 ```
 
 The installer patches the shared `InventoryGemsManager.GetBonusAttributes` entry at client RVA
@@ -357,15 +358,15 @@ gem fields into the clone's own `GemAttributes` object and returns that object.
 No unique source row or matching clone context means the wrapper returns the stock result. Ordinary
 positive IDs always use the stock getter unchanged. Since the hook is on the shared getter entry,
 all eight traced stat consumers (HP, ATK, DEF, Crit Rate, Dodge, Counter Rate, Hit Rate, Counter
-Damage) use the same wrapper, and all eight caller sites are traced. MP (`0x4C`) is copied but no MP
-consumer has been traced. Debug builds (`GEM_BONUS_DEBUG_LOG = True`) emit `MISS i=<id> r=<code>`
+Damage) use the same wrapper, and all eight caller sites are traced. MP (`0x4C`) is copied but no MP consumer has been traced (factual observation only;
+no fix attempted). Debug builds (`GEM_BONUS_DEBUG_LOG = True`) emit `MISS i=<id> r=<code>`
 (`1=caller`, `2=context`, `3=no-source`, `4=ambiguous/conflicting`,
 `5=source-null`, `6=source-empty`) so fail-closed clones are visible. Device
 validation confirms the mercenary menu totals, Practice Battle stats, and persistence across restart.
 
 Original equip_idx capture (implemented): the client overwrites `EquipmentInfo.equip_idx` with a
 synthetic negative counter at RVA `0x16041C0` (`str x8, [x21, #0x10]`) during
-`CreateDummyInventoryCreature`. A native side table (128 entries x 16 bytes) at `0xBE62D8` now
+`CreateDummyInventoryCreature`. A native side table (128 entries x 16 bytes) at `0xBE6338` now
 records `syntheticId -> originalPositiveEquipIdx` at that site. The gem bridge prefers a side-table
 hit and verifies the source row exists with a matching `EquipTable` and five immutable fields before
 copying gem attributes. On a side-table miss it falls back to the existing five-field scan and
@@ -376,6 +377,6 @@ through `GetBonusAttributes`; MP gems may not affect stats. Source matching can 
 runtime mercenary projection selects a different physical item with identical fields.
 
 The installer chain is disjoint from the existing `0xB30990` skill-turn-gate cave and the
-`0xB30538` Merlin cave; `validate_cave_layout()` reserves `0xB30B24..0xB3101C` (1,272 bytes,
+`0xB30538` Merlin cave; `validate_cave_layout()` reserves `0xB35DE4..0xB362C8` (1,252 bytes,
 written and checked). `tests/test_guild_raid_gem_bonus.py` emulates hook installation,
 caller-context dispatch, the trampoline, source lookup, copy semantics, and fail-closed cases.
