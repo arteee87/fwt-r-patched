@@ -363,12 +363,17 @@ consumer has been traced. Debug builds (`GEM_BONUS_DEBUG_LOG = True`) emit `MISS
 `5=source-null`, `6=source-empty`) so fail-closed clones are visible. Device
 validation confirms the mercenary menu totals, Practice Battle stats, and persistence across restart.
 
-Known limitation/TODO: source matching uses `EquipTable` pointer + five immutable fields
-(`0x108..0x118`), so gemmed items can still miss when the runtime mercenary projection selects a
-different physical item with identical fields but zero/conflicting `GemAttributes`, or when the
-mercenary equipment set differs from the hero's normal active preset at battle start. A stronger
-fix would capture the original equipped source ID during mercenary projection/clone creation and
-prefer it in the hook, while keeping fail-closed behavior for ambiguous/conflicting cases.
+Original equip_idx capture (implemented): the client overwrites `EquipmentInfo.equip_idx` with a
+synthetic negative counter at RVA `0x16041C0` (`str x8, [x21, #0x10]`) during
+`CreateDummyInventoryCreature`. A native side table (128 entries x 16 bytes) at `0xBE62D8` now
+records `syntheticId -> originalPositiveEquipIdx` at that site. The gem bridge prefers a side-table
+hit and verifies the source row exists with a matching `EquipTable` and five immutable fields before
+copying gem attributes. On a side-table miss it falls back to the existing five-field scan and
+compare-all-matches logic. Fail-closed behavior is preserved for ambiguous or conflicting sources.
+
+Remaining known limitation: MP (`0x4C`) is copied by the bridge but no MP consumer has been traced
+through `GetBonusAttributes`; MP gems may not affect stats. Source matching can still miss when the
+runtime mercenary projection selects a different physical item with identical fields.
 
 The installer chain is disjoint from the existing `0xB30990` skill-turn-gate cave and the
 `0xB30538` Merlin cave; `validate_cave_layout()` reserves `0xB30B24..0xB3101C` (1,272 bytes,
