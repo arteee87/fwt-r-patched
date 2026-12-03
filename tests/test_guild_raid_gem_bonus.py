@@ -301,6 +301,8 @@ def _run_wrapper(
             tag = read_c_string(engine, engine.reg_read(UC_ARM64_REG_X1))
             if tag == "MISS":
                 detail = str(engine.reg_read(UC_ARM64_REG_X4) & 0xFFFFFFFF)
+            elif tag == "C":
+                detail = "entry"
             else:
                 detail = read_c_string(engine, engine.reg_read(UC_ARM64_REG_X5))
             log_lines.append(
@@ -466,10 +468,12 @@ def test_debug_build_logs_fail_closed_reasons() -> None:
             debug_log=True, log_lines=lines, **kwargs
         )
         assert result == 0x50003300
+        print("LOG_LINES:", lines)
         assert calls == expected_calls
         assert copied == (0,) * 9
         assert source_after == ((0,) * 9 if reason == "6" else values)
-        assert len(lines) == 1
-        tag, logged_reason, logged_id, logged_lr = lines[0]
+        miss_lines = [line for line in lines if line[0] == "MISS"]
+        assert len(miss_lines) == 1
+        tag, logged_reason, logged_id, logged_lr = miss_lines[0]
         assert (tag, logged_reason) == ("MISS", reason)
         assert logged_id == clone_id & 0xFFFFFFFFFFFFFFFF

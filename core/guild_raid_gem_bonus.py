@@ -240,7 +240,7 @@ gem_bonus_context_ok:
     mov w25, #4
     b gem_bonus_miss
 source_resolved:"""
-        source_lookup_null = "gem_bonus_miss_source_lookup"
+        source_lookup_null = "gem_bonus_miss"
         source_attrs_empty = "gem_bonus_miss_source_attrs"
         no_source_site = "gem_bonus_miss_no_source_site"
     else:
@@ -263,9 +263,6 @@ source_resolved:"""
 gem_bonus_miss_no_source_site:
     mov w25, #3
     b gem_bonus_miss
-gem_bonus_miss_source_lookup:
-    mov w25, #5
-    b gem_bonus_miss
 gem_bonus_miss_source_attrs:
     mov w25, #6
 gem_bonus_miss:
@@ -281,6 +278,7 @@ gem_bonus_miss_tag:
 gem_bonus_miss_format:
     .asciz "i=%lld r=%d"
 """
+
     if GEM_BONUS_DEBUG_LOG:
         capture_installer_reset = ""
         capture_installer_patch = ""
@@ -349,6 +347,8 @@ gem_bonus_lookup:
     mov x19, x0
     mov x20, x1
     str x2, [sp, #0x60]
+    mov x0, x19
+    mov x1, x20
     bl gem_bonus_trampoline
     mov x22, x0
     str x22, [sp, #0x68]
