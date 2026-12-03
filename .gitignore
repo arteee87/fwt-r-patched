@@ -102,3 +102,6 @@ scratch/
 *~
 Thumbs.db
 .DS_Store
+
+# Temporary scripts and work files
+temp/

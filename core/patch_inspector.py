@@ -115,6 +115,7 @@ from core.core_patches import (
     GUILD_RAID_DAILY_REWARD_TABLE,
     GUILD_RAID_DAILY_REWARDS,
     GUILD_RAID_GEM_BONUS_CAVE_VADDR,
+    GUILD_RAID_GEM_ORIGIN_CAVE_VADDR,
     GUILD_RAID_INSTALL_SITE,
     GUILD_RAID_MERCENARY_CAVE_BYTES,
     GUILD_RAID_MERCENARY_CAVE_VADDR,
@@ -281,6 +282,7 @@ from core.core_patches import (
     _event_shop_count_cave_bytes,
     _stage_prefix,
     build_guild_raid_gem_bonus_cave,
+    build_guild_raid_gem_origin_cave,
     encode_arm64_branch,
     find_dev_build_marker,
     inspect_limit_break_table,
@@ -2739,6 +2741,16 @@ def inspect_native_so(so_bytes: bytes | bytearray) -> dict[str, FeatureReport]:
             )
             == gem_bonus_cave
         )
+        gem_origin_cave = build_guild_raid_gem_origin_cave()
+        gem_origin_cave_off = seg_offset(GUILD_RAID_GEM_ORIGIN_CAVE_VADDR)
+        gem_origin_cave_ok = (
+            bytes(
+                so_bytes[
+                    gem_origin_cave_off:gem_origin_cave_off + len(gem_origin_cave)
+                ]
+            )
+            == gem_origin_cave
+        )
         client_hook_off = seg_offset(GUILD_RAID_MERCENARY_CLIENT_HOOK)
         client_hook_ok = bytes(
             so_bytes[client_hook_off:client_hook_off + 4]
@@ -2752,6 +2764,7 @@ def inspect_native_so(so_bytes: bytes | bytearray) -> dict[str, FeatureReport]:
             and client_cave_ok
             and client_hook_ok
             and gem_bonus_cave_ok
+            and gem_origin_cave_ok
         )
         _feature(
             reports,

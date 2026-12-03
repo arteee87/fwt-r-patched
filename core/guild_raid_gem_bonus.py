@@ -24,6 +24,14 @@ GEM_BONUS_DEBUG_LOG = False
 GEM_BONUS_INSTALL_CONTINUATION = 0xAB3384
 MERCENARY_CLIENT_FORWARD_SITE = 0xB33710
 
+GEM_ORIGIN_CAVE_VADDR = 0xB3101C
+GEM_ORIGIN_CAVE_MAX_SIZE = 0x3E4
+GEM_ORIGIN_TABLE_VADDR = 0xBE62D8
+GEM_ORIGIN_TABLE_SIZE = 0x800
+GEM_ORIGIN_TABLE_ENTRIES = 128
+GEM_ORIGIN_RESET_SIZE = 0x40
+GEM_ORIGIN_LOOKUP_SIZE = 0x80
+
 GET_BONUS_ATTRIBUTES_RVA = 0x1EF0168
 GET_BONUS_ATTRIBUTES_ORIGINAL = bytes.fromhex("f50f1df8")
 GEMS_MANAGER_GET_INSTANCE_RVA = 0x1EF3778
@@ -146,17 +154,26 @@ def _copy_gem_attributes(destination: str, source: str) -> str:
 
 
 def _gem_attributes_equal(left: str, right: str, different_label: str) -> str:
-    # Compare all nine 32-bit gem fields. Reuse x9/x10 as temporaries.
+    # Compare all nine 32-bit gem fields as four 64-bit pairs plus the final
+    # 32-bit field. Reuse x9/x10 as temporaries.
     operations: list[str] = []
-    for offset in GEM_ATTRIBUTE_OFFSETS:
+    for offset in (0x48, 0x50, 0x58, 0x60):
         operations.extend(
             (
-                f"ldr w9, [{left}, #{offset:#x}]",
-                f"ldr w10, [{right}, #{offset:#x}]",
-                "cmp w9, w10",
+                f"ldr x9, [{left}, #{offset:#x}]",
+                f"ldr x10, [{right}, #{offset:#x}]",
+                "cmp x9, x10",
                 f"b.ne {different_label}",
             )
         )
+    operations.extend(
+        (
+            f"ldr w9, [{left}, #0x68]",
+            f"ldr w10, [{right}, #0x68]",
+            "cmp w9, w10",
+            f"b.ne {different_label}",
+        )
+    )
     return "\n    ".join(operations)
 
 
@@ -212,7 +229,10 @@ def build_guild_raid_gem_bonus_cave() -> bytes:
 gem_bonus_miss_context:
     mov w25, #2
     b gem_bonus_miss
-gem_bonus_context_ok:"""
+gem_bonus_context_ok:
+    mov x0, x20
+    bl #0xB3105C
+    str x0, [sp, #0x98]"""
         source_done_check = """cmp w8, #1
     b.eq source_resolved
     mov w25, #3
@@ -227,7 +247,10 @@ source_resolved:"""
         context_check = f"""cbz x21, lookup_return_stock
     ldr x8, [x21, #{EQUIPMENT_INSTANCE_ID_OFFSET:#x}]
     cmp x8, x20
-    b.ne lookup_return_stock"""
+    b.ne lookup_return_stock
+    mov x0, x20
+    bl #0xB3105C
+    str x0, [sp, #0x98]"""
         source_done_check = """cmp w8, #1
     b.ne lookup_return_stock"""
         source_lookup_null = "lookup_return_stock"
@@ -258,6 +281,21 @@ gem_bonus_miss_tag:
 gem_bonus_miss_format:
     .asciz "i=%lld r=%d"
 """
+    if GEM_BONUS_DEBUG_LOG:
+        capture_installer_reset = ""
+        capture_installer_patch = ""
+    else:
+        capture_installer_reset = "    bl #0xB3101C"
+        _mov_lines = _mov_u32("w1", 0x16041C0)
+        capture_installer_patch = (
+            "    mov x0, x19\n"
+            + "    " + _mov_lines + "\n"
+            + "    adr x2, capture_expected\n"
+            + "    adr x3, capture_replacement\n"
+            + "    mov w4, #1\n"
+            + "    add x5, sp, #0x14\n"
+            + f"    bl {PATCH_IL2CPP_HELPER:#x}"
+        )
     source = f"""
 installer_entry:
     sub sp, sp, #0x60
@@ -267,6 +305,7 @@ installer_entry:
     stp x23, x24, [sp, #0x20]
     {_load_cached_il2cpp_base("x19")}
     cbz x19, installer_resume
+    {capture_installer_reset}
     adr x20, gem_bonus_lookup
     {_add_rva("x21", "x19", GET_BONUS_ATTRIBUTES_RVA)}
     sub x22, x20, x21
@@ -290,6 +329,7 @@ installer_entry:
     mov w4, #1
     adr x5, gem_bonus_hook_name
     bl {PATCH_IL2CPP_HELPER:#x}
+{capture_installer_patch}
 installer_resume:
     ldp x23, x24, [sp, #0x20]
     ldp x21, x22, [sp, #0x40]
@@ -354,6 +394,11 @@ source_loop:
     ldr x9, [x21, #{EQUIPMENT_INSTANCE_ID_OFFSET:#x}]
     cmp x9, #0
     b.le source_next
+    ldr x10, [sp, #0x98]
+    cbz x10, preferred_done
+    cmp x9, x10
+    b.ne source_next
+preferred_done:
     ldr x10, [sp, #0x78]
     ldr w8, [x21, #0x108]
     ldr w11, [x10, #0x108]
@@ -438,6 +483,10 @@ gem_bonus_trampoline:
 .p2align 2
 expected_get_bonus_entry:
     .word {original_word:#010x}
+capture_expected:
+    .word 0xf9000aa8
+capture_replacement:
+    .word 0x176cb3c7
 gem_bonus_hook_name:
     .asciz "guild-raid-gem-bonus-entry"
 {debug_strings}"""
@@ -457,4 +506,122 @@ gem_bonus_hook_name:
             f"Guild Raid gem bonus cave is {len(cave)} bytes, "
             f"limit is {GEM_BONUS_CAVE_MAX_SIZE}"
         )
+    return cave
+
+def build_guild_raid_gem_origin_cave() -> bytes:
+    """Build the side-table capture/lookup/reset cave at 0xB3101C."""
+    from keystone import KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN, Ks
+
+    nop = bytes.fromhex("1f2003d5")
+
+    reset_src = """
+    adrp x8, 0xBE6000
+    add x8, x8, #0x2D8
+    add x9, x8, #0x800
+    mov x10, xzr
+reset_loop:
+    str x10, [x8], #0x10
+    cmp x8, x9
+    b.lo reset_loop
+    ret
+    """
+    code, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(
+        reset_src, addr=GEM_ORIGIN_CAVE_VADDR
+    )
+    reset_bytes = bytes(code)
+    if len(reset_bytes) > GEM_ORIGIN_RESET_SIZE:
+        raise ValueError(f"gem origin reset is {len(reset_bytes)} bytes")
+    reset_bytes += nop * ((GEM_ORIGIN_RESET_SIZE - len(reset_bytes)) // 4)
+
+    lookup_base = GEM_ORIGIN_CAVE_VADDR + GEM_ORIGIN_RESET_SIZE
+    lookup_src = """
+    and w1, w0, #0x7F
+    adrp x2, 0xBE6000
+    add x2, x2, #0x2D8
+    mov w3, wzr
+lookup_probe:
+    add x4, x2, w1, uxtw #4
+    ldr x5, [x4]
+    cbz x5, lookup_miss
+    cmp x5, x0
+    b.eq lookup_hit
+    add w1, w1, #1
+    and w1, w1, #0x7F
+    add w3, w3, #1
+    cmp w3, #128
+    b.lo lookup_probe
+lookup_miss:
+    mov x0, xzr
+    ret
+lookup_hit:
+    ldr x0, [x4, #0x8]
+    ret
+    """
+    code, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(
+        lookup_src, addr=lookup_base
+    )
+    lookup_bytes = bytes(code)
+    if len(lookup_bytes) > GEM_ORIGIN_LOOKUP_SIZE:
+        raise ValueError(f"gem origin lookup is {len(lookup_bytes)} bytes")
+    lookup_bytes += nop * ((GEM_ORIGIN_LOOKUP_SIZE - len(lookup_bytes)) // 4)
+
+    capture_base = lookup_base + GEM_ORIGIN_LOOKUP_SIZE
+    capture_src = f"""
+    sub sp, sp, #0x20
+    stp x29, x30, [sp, #0x10]
+    ldr x10, [x21, #0x10]
+    cmp x10, #0
+    b.le capture_store
+    movz x11, #1, lsl #32
+    cmp x10, x11
+    b.ge capture_store
+    str x10, [sp]
+    and w12, w8, #0x7F
+    adrp x13, 0xBE6000
+    add x13, x13, #0x2D8
+    mov w14, wzr
+capture_probe:
+    add x15, x13, w12, uxtw #4
+    ldr x16, [x15]
+    cbz x16, capture_insert
+    cmp x16, x8
+    b.eq capture_insert
+    add w12, w12, #1
+    and w12, w12, #0x7F
+    add w14, w14, #1
+    cmp w14, #128
+    b.lo capture_probe
+    mov x17, x13
+    add x9, x13, #0x800
+    mov x10, xzr
+capture_reset_loop:
+    str x10, [x17], #0x10
+    cmp x17, x9
+    b.lo capture_reset_loop
+    and w12, w8, #0x7F
+    add x15, x13, w12, uxtw #4
+capture_insert:
+    ldr x10, [sp]
+    str x8, [x15]
+    str x10, [x15, #0x8]
+capture_store:
+    ldp x29, x30, [sp, #0x10]
+    add sp, sp, #0x20
+    str x8, [x21, #0x10]
+    {_load_cached_il2cpp_base("x17")}
+    {_add_rva("x17", "x17", 0x16041C4, scratch="w16")}
+    br x17
+    """
+    code, _ = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN).asm(
+        capture_src, addr=capture_base
+    )
+    capture_bytes = bytes(code)
+    capture_size = GEM_ORIGIN_CAVE_MAX_SIZE - GEM_ORIGIN_RESET_SIZE - GEM_ORIGIN_LOOKUP_SIZE
+    if len(capture_bytes) > capture_size:
+        raise ValueError(f"gem origin capture is {len(capture_bytes)} bytes")
+    capture_bytes += nop * ((capture_size - len(capture_bytes)) // 4)
+
+    cave = reset_bytes + lookup_bytes + capture_bytes
+    if len(cave) != GEM_ORIGIN_CAVE_MAX_SIZE:
+        raise ValueError(f"gem origin cave is {len(cave)} bytes")
     return cave

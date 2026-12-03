@@ -69,10 +69,23 @@ from core.guild_raid_gem_bonus import (
     GEM_BONUS_CAVE_VADDR as GUILD_RAID_GEM_BONUS_CAVE_VADDR,
 )
 from core.guild_raid_gem_bonus import (
+    GEM_ORIGIN_CAVE_MAX_SIZE as GUILD_RAID_GEM_ORIGIN_CAVE_MAX_SIZE,
+)
+from core.guild_raid_gem_bonus import (
+    GEM_ORIGIN_CAVE_VADDR as GUILD_RAID_GEM_ORIGIN_CAVE_VADDR,
+)
+from core.guild_raid_gem_bonus import (
+    GEM_ORIGIN_TABLE_SIZE as GUILD_RAID_GEM_ORIGIN_TABLE_SIZE,
+)
+from core.guild_raid_gem_bonus import (
+    GEM_ORIGIN_TABLE_VADDR as GUILD_RAID_GEM_ORIGIN_TABLE_VADDR,
+)
+from core.guild_raid_gem_bonus import (
     MERCENARY_CLIENT_FORWARD_BRANCH as GUILD_RAID_MERCENARY_GEM_INSTALL_BRANCH,
 )
 from core.guild_raid_gem_bonus import (
     build_guild_raid_gem_bonus_cave,
+    build_guild_raid_gem_origin_cave,
 )
 from core.guild_raid_protection_persist import (
     CAVE_SIZE as GUILD_RAID_PROTECTION_PERSIST_CAVE_SIZE,
@@ -2021,7 +2034,7 @@ EXPECTED_PATCH_COUNTS = {
     "campaign_shop_discount": 104,
     "mode_drops_x10": WORLDBOSS_CYCLE_REWARD_TARGET_COUNT + 1 + 1 + 126 + 82 + RIDDLE_ROW_COUNT + 3 + 1,
     "battle_arena_fix": len(ARENA_WEEK_STATE_SITES) + 1 + 4 + 3,
-    "guild_raid_mercenary": 5,
+    "guild_raid_mercenary": 6,
     "guild_raid_reward_x10": 32,
     "event_discount": 122,
     "event_gene_unlimited": EXPECTED_EVENT_GENE_ROWS,
@@ -3645,6 +3658,11 @@ def validate_cave_layout() -> None:
         GUILD_RAID_GEM_BONUS_CAVE_VADDR + GUILD_RAID_GEM_BONUS_CAVE_MAX_SIZE,
     ))
     common_ranges.append((
+        "guild_raid_gem_origin_client",
+        GUILD_RAID_GEM_ORIGIN_CAVE_VADDR,
+        GUILD_RAID_GEM_ORIGIN_CAVE_VADDR + GUILD_RAID_GEM_ORIGIN_CAVE_MAX_SIZE,
+    ))
+    common_ranges.append((
         "gold_cylinder_x10",
         GOLD_CYLINDER_X10_CAVE_VADDR,
         GOLD_CYLINDER_X10_CAVE_VADDR + GOLD_CYLINDER_X10_CAVE_SIZE,
@@ -3888,6 +3906,11 @@ def validate_cave_layout() -> None:
             GUILD_RAID_SKILL_TURN_GATE_STATE_SLOT_VADDR,
             GUILD_RAID_SKILL_TURN_GATE_STATE_SLOT_VADDR
             + GUILD_RAID_SKILL_TURN_GATE_STATE_SLOT_SIZE,
+        ),
+        (
+            "guild_raid_gem_origin_table",
+            GUILD_RAID_GEM_ORIGIN_TABLE_VADDR,
+            GUILD_RAID_GEM_ORIGIN_TABLE_VADDR + GUILD_RAID_GEM_ORIGIN_TABLE_SIZE,
         ),
         # Reserved ELF .data globals bordering our scratch slots
         ("g_manual_setequip_rotation_pair", 0xBE2CB8, 0xBE2CBC),
@@ -7387,6 +7410,18 @@ def apply_guild_raid_self_mercenary(buf: bytearray) -> int:
         GUILD_RAID_GEM_BONUS_CAVE_VADDR,
         gem_bonus_cave,
         GUILD_RAID_GEM_BONUS_CAVE_ORIGINAL_SHA256,
+    )
+
+    gem_origin_cave = build_guild_raid_gem_origin_cave()
+    if len(gem_origin_cave) > GUILD_RAID_GEM_ORIGIN_CAVE_MAX_SIZE:
+        raise RuntimeError(
+            "Guild Raid gem origin client cave exceeds its reserved range"
+        )
+    changed += _write_recycle_cave(
+        buf,
+        GUILD_RAID_GEM_ORIGIN_CAVE_VADDR,
+        gem_origin_cave,
+        "1b03daadae164b2738224f9111b40c464a7eb2c692f635b869458029ba1283d0",
     )
 
     offset = seg_offset(GUILD_RAID_MERCENARY_SITE)

@@ -16,6 +16,7 @@ from core.guild_raid_gem_bonus import (
     GEM_BONUS_CALLER_X24_RETURN_RVAS,
     GEM_BONUS_CAVE_MAX_SIZE,
     GEM_BONUS_CAVE_VADDR,
+    GEM_ORIGIN_CAVE_VADDR,
     GET_BONUS_ATTRIBUTES_ORIGINAL,
     GET_BONUS_ATTRIBUTES_RVA,
     IL2CPP_BASE_CACHE,
@@ -23,6 +24,7 @@ from core.guild_raid_gem_bonus import (
     LIST_SIZE_OFFSET,
     PATCH_IL2CPP_HELPER,
     build_guild_raid_gem_bonus_cave,
+    build_guild_raid_gem_origin_cave,
 )
 
 pytest.importorskip("capstone")
@@ -92,7 +94,7 @@ def test_cave_installs_entry_branch_and_has_trampoline() -> None:
         if ins.mnemonic == "bl"
         and int(ins.op_str.removeprefix("#"), 16) == PATCH_IL2CPP_HELPER
     ]
-    assert len(helper_calls) == 1
+    assert len(helper_calls) == 2
     assert any(ins.mnemonic == "blr" for ins in instructions)
     assert any(ins.mnemonic == "br" and ins.op_str == "x17" for ins in instructions)
 
@@ -124,10 +126,12 @@ def test_installer_targets_getter_entry_with_unlinked_branch() -> None:
         (server_base + 0xAB3000, 0x3000),
         (server_base + 0xB30000, 0x2000),
         (server_base + 0xBE3000, 0x2000),
+        (server_base + 0xBE6000, 0x1000),
         (stack, 0x10000),
     ):
         _map(uc, address, size)
     uc.mem_write(cave_address, cave)
+    uc.mem_write(server_base + GEM_ORIGIN_CAVE_VADDR, build_guild_raid_gem_origin_cave())
     _write_u64(uc, server_base + IL2CPP_BASE_CACHE, client_base)
     uc.mem_write(helper, struct.pack("<I", 0xD65F03C0))
     uc.mem_write(continuation, struct.pack("<I", 0xD65F03C0))
@@ -136,24 +140,29 @@ def test_installer_targets_getter_entry_with_unlinked_branch() -> None:
     def observe(engine, address: int, _size: int, _user: object) -> None:
         if address == helper:
             assert engine.reg_read(UC_ARM64_REG_X0) == client_base
-            assert engine.reg_read(UC_ARM64_REG_W1) == GET_BONUS_ATTRIBUTES_RVA
-            expected_ptr = engine.reg_read(UC_ARM64_REG_X2)
-            replacement_ptr = engine.reg_read(UC_ARM64_REG_X3)
-            assert engine.reg_read(UC_ARM64_REG_W4) == 1
-            assert bytes(engine.mem_read(expected_ptr, 4)) == GET_BONUS_ATTRIBUTES_ORIGINAL
-            instruction = struct.unpack("<I", engine.mem_read(replacement_ptr, 4))[0]
-            assert instruction & 0xFC000000 == 0x14000000  # B, not BL
-            immediate = instruction & 0x03FFFFFF
-            if immediate & (1 << 25):
-                immediate -= 1 << 26
-            assert client_base + GET_BONUS_ATTRIBUTES_RVA + (immediate << 2) == (
-                server_base + _wrapper_entry(cave)
-            )
-            tag = engine.reg_read(UC_ARM64_REG_X5)
-            assert bytes(engine.mem_read(tag, 32)).split(b"\0", 1)[0] == (
-                b"guild-raid-gem-bonus-entry"
-            )
-            seen["branch"] = instruction
+            rva = engine.reg_read(UC_ARM64_REG_W1)
+            if rva == GET_BONUS_ATTRIBUTES_RVA:
+                expected_ptr = engine.reg_read(UC_ARM64_REG_X2)
+                replacement_ptr = engine.reg_read(UC_ARM64_REG_X3)
+                assert engine.reg_read(UC_ARM64_REG_W4) == 1
+                assert bytes(engine.mem_read(expected_ptr, 4)) == GET_BONUS_ATTRIBUTES_ORIGINAL
+                instruction = struct.unpack("<I", engine.mem_read(replacement_ptr, 4))[0]
+                assert instruction & 0xFC000000 == 0x14000000  # B, not BL
+                immediate = instruction & 0x03FFFFFF
+                if immediate & (1 << 25):
+                    immediate -= 1 << 26
+                assert client_base + GET_BONUS_ATTRIBUTES_RVA + (immediate << 2) == (
+                    server_base + _wrapper_entry(cave)
+                )
+                tag = engine.reg_read(UC_ARM64_REG_X5)
+                assert bytes(engine.mem_read(tag, 32)).split(b"\0", 1)[0] == (
+                    b"guild-raid-gem-bonus-entry"
+                )
+                seen["branch"] = instruction
+            elif rva == 0x16041C0:
+                pass
+            else:
+                raise AssertionError(f"unexpected installer RVA {rva:#x}")
             engine.reg_write(UC_ARM64_REG_W0, 1)
         elif address == continuation:
             engine.emu_stop()
@@ -214,8 +223,10 @@ def _run_wrapper(
     uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     for address, size in (
         (server_base + GEM_BONUS_CAVE_VADDR, 0x1000),
+        (server_base + GEM_ORIGIN_CAVE_VADDR, 0x1000),
         (server_base + 0xB46000, 0x1000),
         (server_base + 0xBE3000, 0x2000),
+        (server_base + 0xBE6000, 0x1000),
         (stack, 0x10000),
         (0x50000000, 0x10000),
         (entry & ~0xFFF, 0x2000),
@@ -224,6 +235,7 @@ def _run_wrapper(
     ):
         _map(uc, address, size)
     uc.mem_write(server_base + GEM_BONUS_CAVE_VADDR, cave)
+    uc.mem_write(server_base + GEM_ORIGIN_CAVE_VADDR, build_guild_raid_gem_origin_cave())
     uc.mem_write(server_base + ANDROID_LOG_PRINT, struct.pack("<I", 0xD65F03C0))
     _write_u64(uc, server_base + IL2CPP_BASE_CACHE, client_base)
 
