@@ -537,7 +537,7 @@ expected_get_bonus_entry:
 capture_expected:
     .word 0xf9000aa8
 capture_replacement:
-    .word 0x176cb3c7
+    .word 0x176ce511
 gem_bonus_hook_name:
     .asciz "guild-raid-gem-bonus-entry"
 {debug_strings}"""
