@@ -36,7 +36,7 @@ class GuildRaidGemLayout:
 GUILD_RAID_GEM_LAYOUT = GuildRaidGemLayout(
     cave_base=0xB35DE4,
     cave_max_size=0x4E4,
-    origin_cave_base=0xB3D544,
+    origin_cave_base=0xB3101C,
     origin_cave_max_size=0x3E4,
     side_table_base=0xBE6338,
     side_table_entries=128,
@@ -537,7 +537,7 @@ expected_get_bonus_entry:
 capture_expected:
     .word 0xf9000aa8
 capture_replacement:
-    .word 0x176ce511
+    .word 0x176cb3c7
 gem_bonus_hook_name:
     .asciz "guild-raid-gem-bonus-entry"
 {debug_strings}"""

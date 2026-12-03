@@ -7421,7 +7421,7 @@ def apply_guild_raid_self_mercenary(buf: bytearray) -> int:
         buf,
         GUILD_RAID_GEM_ORIGIN_CAVE_VADDR,
         gem_origin_cave,
-        "31bc7ac1df8d59e7547a250ffeab9f0e16f4e1adc2b53e12ae27e03cbb04a75c",
+        "1b03daadae164b2738224f9111b40c464a7eb2c692f635b869458029ba1283d0",
     )
 
     offset = seg_offset(GUILD_RAID_MERCENARY_SITE)
