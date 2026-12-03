@@ -128,6 +128,7 @@ def test_installer_targets_getter_entry_with_unlinked_branch() -> None:
     for address, size in (
         (server_base + (GEM_BONUS_INSTALL_CONTINUATION & ~0xFFF), 0x3000),
         (server_base + (GEM_BONUS_CAVE_VADDR & ~0xFFF), 0x2000),
+        (server_base + (GEM_ORIGIN_CAVE_VADDR & ~0xFFF), 0x1000),
         (server_base + (IL2CPP_BASE_CACHE & ~0xFFF), 0x2000),
         (server_base + (GEM_ORIGIN_TABLE_VADDR & ~0xFFF), 0x1000),
         (stack, 0x10000),

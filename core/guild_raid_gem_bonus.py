@@ -34,11 +34,11 @@ class GuildRaidGemLayout:
 
 
 GUILD_RAID_GEM_LAYOUT = GuildRaidGemLayout(
-    cave_base=0xB30B24,
-    cave_max_size=0x4F8,
-    origin_cave_base=0xB3101C,
+    cave_base=0xB35DE4,
+    cave_max_size=0x4E4,
+    origin_cave_base=0xB3D544,
     origin_cave_max_size=0x3E4,
-    side_table_base=0xBE62D8,
+    side_table_base=0xBE6338,
     side_table_entries=128,
     side_table_entry_size=16,
     capture_site_rva=0x16041C0,
