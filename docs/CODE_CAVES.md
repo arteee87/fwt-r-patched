@@ -67,7 +67,7 @@ Every cave below is checked for non-overlap by `validate_cave_layout()` in
 | `0xB29980..0xB29AC8` | 328 B | same (`0xB292E8..0xB29D74`) | `event_gene_count` (`02.04`: `shop_buy_count_for_code` `0x880904` bypass returning 0 for Event/Ancient/Honor hero-gene codes and Unknown Paradise unlimited `6105`/`6103`, fixing the `>= 255` lock bug; disjoint from `02.05` `0x88091C`) |
 | `0xB29AC8..0xB29B74` | 172 B | same (`0xB292E8..0xB29D74`) | `daily_reset_battle_fix` (`08.12`, always on: Guild Raid stale-period wrapper `0x815AB4`, period check `0x8DD704`, and `is_scored_guild_raid_dungeon` `0x8DE0B4` unscored gate; RW flag at `0xBE6B40..0xBE6B44`) |
 | `0xB29EBC..0xB2A1BC` | 768 B | `itanium_demangle::AbstractManglingParser::parseType` | `dev_dispatch_log` (+ `0xB2A13C..0xB2A164` RW scratch) |
-| `0xB2A1BC..0xB2A35C` | 416 B | same (`0xB29EBC..0xB2B098`) | `dev_handler_timing`; `rune_upgrade_client` at `0xB2A360..0xB2A3AC`; `costume_packages_all` at `0xB2A3AC..0xB2A6B8`; `equipment_tier_upgrades` at `0xB2A700..0xB2A75C` and `0xB2A800..0xB2AB00` |
+| `0xB2A1BC..0xB2A35C` | 416 B | same (`0xB29EBC..0xB2B098`) | `dev_handler_timing`; `rune_upgrade_client` at `0xB2A360..0xB2A3AC`; `costume_packages_all` at `0xB2A3AC..0xB2A6B8`; `equipment_tier_upgrades` at `0xB2A700..0xB2A75C` and `0xB2A800..0xB2AB00`; `multi_extraction_expanded` at `0xB2A75C..0xB2A7CC` (52 B tail `0xB2A7CC..0xB2A800` stays free) |
 | `0xB2AB00..0xB2ABC0` | 192 B | same | `wb_daily_kraken` (`mode_drops_x10`, fixed 500 Kraken Scales per Unknown Paradise attack) |
 | `0xB2ABC0..0xB2ACFC` | 316 B | same | `guild_raid_fire_support` (07.06: post-Covault installer `0xAB335C` -> minion-presence gate at `0x018E7060`) |
 | `0xB2AD10..0xB2AD68` | 88 B | same | `single_gem_fang` (05.05: unlock holes 1..3 via `0x8ADE80` -> `update_equipment_hole_json`) |
@@ -306,6 +306,25 @@ original bytes and both caves validate their SHA-256 before mutation;
 `validate_cave_layout()` registers them as `equipment_tier_0` and
 `equipment_tier_1` alongside the costume package slices, which they do not
 overlap.
+
+### Multi Extraction Expanded (03.32)
+
+`multi_extraction_expanded` reserves the 112-byte *Gap A* slice
+`0xB2A75C..0xB2A7CC` between the two `equipment_tier_upgrades` caves
+(`0xB2A700..0xB2A75C` and `0xB2A800..0xB2AB00`); the remaining 52 bytes
+`0xB2A7CC..0xB2A800` stay free. A branch scan of all 177,054 ARM64 branches
+in the binary found only stock edges inside the neighbouring caves, and the
+equipment-tier payloads do not branch into Gap A, so the three slices are
+disjoint. The installer hooks the common-exit boot word `0xAB32EC`
+(`mov x0, x21` -> `b 0xB2A75C`), reads the cached `libil2cpp.so` base from
+`0xBE3798`, and rewrites the two `EquipmentMenuGUI::BlockSelect` cap
+comparisons (client RVAs `0x1CE95F8` `cmp w28, #0x19` -> `#0x63` and
+`0x1CE9648` `cmp w23, #0x18` -> `#0x62`) through `patch_words` (`0xAB575C`),
+which verifies each expected word before writing and preserves `x19`-`x26`
+across the call. The cave replays the boot word and rejoins at `0xAB32F0`
+(`bl fclose`). Both the hook and the cave validate their original bytes
+(SHA-256 for the cave); `validate_cave_layout()` registers the slice as
+`multi_extraction_0`.
 
 ### Guild Raid Fire Support (07.06)
 

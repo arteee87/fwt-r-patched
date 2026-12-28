@@ -715,6 +715,7 @@ class MainWindow(tk.Tk):
         self.var_guild_raid_set_buffs = tk.BooleanVar(value=True)
         self.var_single_black_hammer = tk.BooleanVar(value=True)
         self.var_equipment_tier_upgrades = tk.BooleanVar(value=True)
+        self.var_multi_extraction_expanded = tk.BooleanVar(value=True)
         self.var_single_gem_fang = tk.BooleanVar(value=True)
         self.var_upgrade_no_fail_above_20 = tk.BooleanVar(value=True)
         self.var_battle_arena_save_fix = tk.BooleanVar(value=True)
@@ -892,6 +893,7 @@ class MainWindow(tk.Tk):
             ),
             (self.var_single_black_hammer, "Single Black Hammer (+16..+26)", "Uses one black hammer per transcendence attempt instead of scaling 1, 2, 3..."),
             (self.var_equipment_tier_upgrades, "One Hammer per Equipment Tier", "One hammer advances equipment to +15, +20 or +26, depending on its current tier"),
+            (self.var_multi_extraction_expanded, "Multi Extraction Expanded (4★/5★ + Unique/Legendary, Cap 99)", "Adds 4-star and 5-star grade filter rows and all five quality rows (Normal, Rare, Epic, Unique, Legendary) to the Multi Extraction popup and raises the batch limit from 25 to 99 items; locked equipment stays excluded"),
             (self.var_single_gem_fang, "Single Dragon Fang Opens All 3 Gem Slots", "Uses one Dragon Fang to open all 3 gem slots on an equipment at once while keeping existing gems (also relaxes the client-side 2/3-fang inventory gate)"),
             (self.var_upgrade_no_fail_above_20, "No Upgrade Failure Above +20", "Makes +21..+26 equipment upgrades always succeed, so no insurance card is needed"),
             (self.var_battle_arena_save_fix, "Battle Arena Save Button (Client Hook)", "Client runtime hook applied after the AppSealing/covault finalization; makes the Battle Arena team Save button work"),
@@ -1953,6 +1955,7 @@ class MainWindow(tk.Tk):
             guild_raid_set_buffs=self.var_guild_raid_set_buffs.get(),
             single_black_hammer=self.var_single_black_hammer.get(),
             equipment_tier_upgrades=self.var_equipment_tier_upgrades.get(),
+            multi_extraction_expanded=self.var_multi_extraction_expanded.get(),
             single_gem_fang=self.var_single_gem_fang.get(),
             upgrade_no_fail_above_20=self.var_upgrade_no_fail_above_20.get(),
             battle_arena_save_fix=self.var_battle_arena_save_fix.get(),

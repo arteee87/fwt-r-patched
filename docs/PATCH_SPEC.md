@@ -566,6 +566,80 @@ bootstrap's integrity contract must be updated in the same build:
 - The success mutation at `0xA188BC` branches to `0xB2A700`; the runtime client installer at `0xAB3394` uses `0xB2A800` for confirmation, stat preview, selection refresh and hammer-count checks. Original bytes and cave hashes are validated before mutation.
 - The option also enables the existing single-black-hammer cost and high-tier success rules. They remain independently selectable.
 
+#### Multi Extraction expansion — `multi_extraction_expanded`
+
+- The Multi Extraction popup (`일괄 추출`; `EquipmentMenuGUI::BlockSelect`,
+  client function start `0x1CE9214` — the same function the `select_all_4_5`
+  installer hooks) caps a batch at 25 items. Two `cmp` words enforce the cap:
+  client RVA `0x1CE95F8` (`cmp w28, #0x19`, item-scan iteration bound) and
+  `0x1CE9648` (`cmp w23, #0x18`, selection-count limit), linked by
+  `b.eq` at `0x1CE9628`.
+- The installer cave `0xB2A75C..0xB2A7CC` (112 B, the *Gap A* slice between
+  the two `equipment_tier_upgrades` caves; the 52-byte tail `0xB2A7CC..0xB2A800`
+  stays free) hooks the common-exit boot word `0xAB32EC` (`mov x0, x21` ->
+  `b 0xB2A75C`). The cave reads the cached client base from `0xBE3798`,
+  rewrites both comparisons to `#0x63`/`#0x62` (99/98) via `patch_words`
+  (`0xAB575C`), replays the boot word, and rejoins at `0xAB32F0`
+  (`bl fclose`). The `patch_words` epilogue preserves `x19`-`x26`, so the
+  common-exit counters and the `fclose` argument survive.
+- The cap sentence (stringtable row 98388) is rewritten from "25" to "99"
+  (byte-length identical) in both `stringtable.unity3d` (KR) and
+  `stringtableenglish.unity3d` (EN); the EN table is patched independently
+  of `english_localization`.
+- The 4★/5★ grade rows and the Unique/Legendary quality rows are added by
+  prefab surgery on `datapack.unity3d` (a plaintext UnityFS bundle whose
+  `resources.assets` serialized file holds the popup prefab) at build time:
+  - The Grade3 row subtree (GO 20309) is cloned into Grade4/Grade5 and the
+    Epic row subtree (GO 20257) into Unique/Legendary. New pathIDs start at
+    300000 (stock pathIDs end at 146144). Every component backlink
+    (Transform↔GameObject, parent `m_Children`) and every row-MB /
+    button-MB / label-MB PPtr is remapped to the clones; the row MBs carry
+    no embedded row index, so the runtime identifies rows by their position
+    in the controller arrays.
+  - Labels are rewritten inline (label MB script 4980): Grade4/Grade5 read
+    `유니크`/`레전더리` (their label components stay hidden behind the star
+    sprites). The runtime writes four hardcoded stringtable ids into rows 0..3
+    by array position and leaves every later row on its inline text (verified
+    on device 2026-12-28: Korean inline labels leaked through on the English
+    build before the fix). Because Select All now sits at the last array
+    index it loses that override, so the surgery repurposes the fourth id
+    (98389) to `Unique`/`유니크` in both stringtables for the Unique row, and
+    rewrites the two Select All rows' inline labels to English `Select All`.
+    The KR build therefore shows the English words on rows without an
+    override (accepted compromise). The cloned Unique/Legendary label colours
+    (RGBA float field at 0x74) are set to the game's own quality-tag colours
+    `[FF8C42]`/`[FF87E2]` (stringtable rows 36945/38146). The inline-string
+    rebuild preserves the trailing int and the whole field tail after it, so
+    longer texts shift the tail instead of corrupting it. Grade4/Grade5 star
+    containers gain +1/+2 cloned star sprites extending leftwards from the
+    stock three-star arrangement.
+  - The row layout is compressed in place: pitch 79.55 -> 47.0 (Grade2/Rare
+    y=50.81, Grade3/Epic y=3.81; the new Grade4/Unique y=-43.19 and
+    Grade5/Legendary y=-90.19), every row checkbox scales 0.8 -> 0.7, and
+    CheckAll keeps its stock y=-153.80. The runtime never repositions rows —
+    prefab positions are the layout.
+  - The controller MB (pathID 119835) grows 260 B -> 308 B: the grade and
+    quality arrays each extend from 4 to 6 entries with the two new PPtrs
+    inserted **before** the CheckAll entry, so Select All ends up at the last
+    array index (5). Device experiments (2026-12-28, controlled taps plus
+    screenshot diffs) showed the runtime's row handler is position-keyed:
+    pressing index 5 sets every row of the column (and Select All) to the new
+    state, while pressing any other row toggles that row and, when the result
+    is unchecked, also unchecks index 5. With Select All last, pressing it
+    therefore toggles the whole column as expected; unchecking any individual
+    row also unchecks Select All (documented in KNOWN_BUGS). Visual row order
+    is independent of array order (prefab transforms place the new rows
+    between Epic and CheckAll). The quality count offset is dynamic
+    (`0x8C + 4 + 12*grade_count`). Row bounds decode at runtime from the
+    array length, so no code patch is needed for the row count.
+  - The surgery is idempotent (a second pass over a 6/6 controller with all
+    four row names present returns the bundle unchanged) and fails closed on
+    unexpected layouts. The patch inspector verifies the controller counts
+    and the four new row MB→GO names; a datapack without the surgery keeps
+    the feature at "Original / Partial" even when the stringtables are
+    patched.
+- Reference count: **2** (1 cave + 1 hook).
+
 #### 15. `single_gem_fang` — 1 Dragon Fang Opens All 3 Gem Slots
 
 - Site `0x7F5148`, `REQ_EQUIPMENT_SET_HOLE` path: `csinc x24, x9, xzr, ne` (`38159f9a`) → `mov x24, #1` (`380080d2`).

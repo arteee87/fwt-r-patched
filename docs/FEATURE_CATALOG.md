@@ -1,6 +1,6 @@
 # Grouped Feature Catalog
 
-This is the canonical index of GUI feature numbers for FWT Reborn Patch 2.5.77. The same IDs appear in the graphical interface. For code locations, byte sequences and validation history, see [PATCH_SPEC.md](PATCH_SPEC.md).
+This is the canonical index of GUI feature numbers for FWT Reborn Patch 2.5.78. The same IDs appear in the graphical interface. For code locations, byte sequences and validation history, see [PATCH_SPEC.md](PATCH_SPEC.md).
 
 IDs are stable references, not positions: never renumber or reuse an ID. If a feature moves to another group, keep its existing ID; its prefix identifies the group in which it was first assigned. Add new items with a new number in the relevant group and update `gui/feature_catalog.py` and this catalog together. The parity tests verify the mapping.
 
@@ -73,6 +73,7 @@ IDs are stable references, not positions: never renumber or reuse an ID. If a fe
 | 03.28 | Set tickets redeem every set their client list shows | `--set-ticket-whitelist` | `set_ticket_whitelist` | `var_set_ticket_whitelist` | Yes |
 | 03.29 | Alchemy recycle points halved (kBase/kBonus) | `--alchemy-points-half` | `alchemy_points_half` | `var_alchemy_points_half` | Yes |
 | 03.31 | Allow 4★ and 5★ equipment to transcend from +15 to +26 (60%/75% stock scaling, issue #18) | `--transcend-4-5-star-26` | `transcend_4_5_star_26` | `var_transcend_4_5_star_26` | Yes |
+| 03.32 | Multi Extraction: add 4★/5★ grade rows and Unique/Legendary quality rows, raise batch cap from 25 to 99 | `--multi-extraction-expanded` | `multi_extraction_expanded` | `var_multi_extraction_expanded` | Yes |
 
 ## 04 — Runes
 

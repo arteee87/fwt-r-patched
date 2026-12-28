@@ -436,6 +436,7 @@ def run_cli(args: argparse.Namespace) -> int:
         guild_raid_boss_no_resist=(args.all or args.guild_raid_boss_no_resist),
         single_black_hammer=(args.all or args.single_black_hammer),
         equipment_tier_upgrades=(args.all or args.equipment_tier_upgrades),
+        multi_extraction_expanded=(args.all or args.multi_extraction_expanded),
         single_gem_fang=(args.all or args.single_gem_fang),
         upgrade_no_fail_above_20=(args.all or args.upgrade_no_fail),
         battle_arena_save_fix=(args.all or args.battle_arena_save_fix),
@@ -847,6 +848,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--single-black-hammer", action="store_true", help="Use 1 black hammer per +16..+26 transcendence attempt")
     parser.add_argument("--equipment-tier-upgrades", action="store_true", help="Use one hammer to complete an equipment transcendence tier")
+    parser.add_argument("--multi-extraction-expanded", action="store_true", help="Multi Extraction: add 4-star/5-star grade rows and Unique/Legendary quality rows, raise the batch cap from 25 to 99")
     parser.add_argument("--single-gem-fang", action="store_true", help="Use 1 Dragon Fang to open all 3 equipment gem slots at once")
     parser.add_argument("--upgrade-no-fail", action="store_true", help="Make equipment upgrades above +20 always succeed (no insurance card needed)")
     parser.add_argument("--battle-arena-save-fix", action="store_true", help="Fix the Battle Arena team Save button (client runtime hook)")

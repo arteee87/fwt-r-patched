@@ -177,6 +177,8 @@ from core.mp_gem_bonus import (
     REPLAY_VADDR as MP_GEM_BONUS_REPLAY_VADDR,
 )
 from core.mp_gem_bonus import apply_mp_gem_bonus
+from core.multi_extraction_expanded import CAVES as MULTI_EXTRACTION_CAVES
+from core.multi_extraction_expanded import apply_multi_extraction_expanded
 from core.mythical_shop import apply_mythical_shop
 from core.perfect_gene_shop import apply_perfect_gene_shop
 from core.premium_shop import PREMIUM_SHOP_EXPECTED_EDITS, apply_premium_shop_rebalance
@@ -2222,6 +2224,7 @@ EXPECTED_PATCH_COUNTS = {
     "mp_gem_bonus": 2,
     "costume_packages_all": 10,
     "equipment_tier_upgrades": 4,
+    "multi_extraction_expanded": 2,
     "recycle_six_star": RECYCLE_SIX_STAR_EXPECTED_ROWS,
     "gem_mining_x10": 1,
     "gem_mining_types": 2,
@@ -2351,6 +2354,7 @@ IDEMPOTENT_PATCHES: frozenset[str] = frozenset({
     "alchemy_points_half",
     "costume_packages_all",
     "equipment_tier_upgrades",
+    "multi_extraction_expanded",
     "event_coin_x10",
     "english_localization",
     "guild_raid_score_fix",
@@ -2582,6 +2586,7 @@ class PatchOptions:
     endorsi_reflect_duration: bool = False  # Endorsi Skill 2 reflect lasts 2 turns (12.12)
     costume_packages_all: bool = False  # One copy of each eligible owned costume
     equipment_tier_upgrades: bool = False  # One hammer completes each tier
+    multi_extraction_expanded: bool = False  # Multi Extraction: 4★/5★ + Unique/Legendary rows, cap 25->99 (03.32)
     recycle_six_star: bool = False        # Recycling grants a native 6★ equipment
     energy_flask_x10: bool = False   # Energy Flask awards 1000 stamina instead of 100
     energy_flask_5h: bool = False    # Energy Flask claim windows extended 3h -> 5h (06.11)
@@ -4006,6 +4011,10 @@ def validate_cave_layout() -> None:
     common_ranges.extend(
         (f"equipment_tier_{index}", address, address + len(payload))
         for index, (address, payload, _digest) in enumerate(EQUIPMENT_TIER_CAVES)
+    )
+    common_ranges.extend(
+        (f"multi_extraction_{index}", address, address + len(payload))
+        for index, (address, payload, _digest) in enumerate(MULTI_EXTRACTION_CAVES)
     )
     common_ranges.append((
         "rune_upgrade_client",
@@ -8538,6 +8547,9 @@ def apply_all_patches(
 
     if options.equipment_tier_upgrades:
         record("equipment_tier_upgrades", apply_equipment_tiers(so_buf, seg_offset))
+
+    if options.multi_extraction_expanded:
+        record("multi_extraction_expanded", apply_multi_extraction_expanded(so_buf, seg_offset))
 
     if options.battle_arena_save_fix:
         record("battle_arena_save_fix", apply_battle_arena_save_fix(so_buf))

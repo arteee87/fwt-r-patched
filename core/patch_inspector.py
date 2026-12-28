@@ -356,6 +356,10 @@ from core.max_stamina_999k import (
 from core.max_stamina_999k import inspect_max_stamina_999k
 from core.merlin_auto_support import inspect_merlin_auto_support
 from core.mp_gem_bonus import inspect_mp_gem_bonus
+from core.multi_extraction_expanded import (
+    inspect_multi_extraction_expanded,
+    inspect_multi_extraction_expanded_assets,
+)
 from core.mythical_shop import inspect_mythical_shop
 from core.perfect_gene_shop import inspect_perfect_gene_shop
 from core.premium_shop import inspect_premium_shop_rebalance
@@ -2590,6 +2594,27 @@ def inspect_native_so(so_bytes: bytes | bytearray) -> dict[str, FeatureReport]:
     except Exception as exc:
         _feature(reports, "equipment_tier_upgrades", "One Hammer per Equipment Tier", False, "Unknown", str(exc))
 
+    # 11b. Multi Extraction Expanded Check (03.32)
+    try:
+        active = inspect_multi_extraction_expanded(so_bytes, seg_offset)
+        _feature(
+            reports,
+            "multi_extraction_expanded",
+            "Multi Extraction Expanded (4★/5★ + Unique/Legendary, Cap 99)",
+            active,
+            "Active (cap 25 -> 99, extra grade/quality rows)" if active else "Original / Partial",
+            "0xAB32EC -> 0xB2A75C runtime cap hook checked",
+        )
+    except Exception as exc:
+        _feature(
+            reports,
+            "multi_extraction_expanded",
+            "Multi Extraction Expanded (4★/5★ + Unique/Legendary, Cap 99)",
+            False,
+            "Unknown",
+            str(exc),
+        )
+
     # 11. Single Black Hammer Check
     try:
         offset = seg_offset(SINGLE_BLACK_HAMMER_SITE)
@@ -3944,6 +3969,7 @@ def _inspect_apk_resources(
     *,
     missing_status: str = "Original / Partial",
     missing_detail: str | None = None,
+    datapack: bytes | None = None,
 ) -> None:
     """Audits all datatable bundles inside ``assets/fwt_resources_v1.zip``."""
     from core.alex_awakening_assets import inspect_alex_awakening_assets
@@ -4222,6 +4248,21 @@ def _inspect_apk_resources(
         missing_archive_detail=(
             missing_detail
             or "assets/fwt_resources_v1.zip is missing; stringtableenglish/shipyarddataenglish unchecked"
+        ),
+        missing_status=missing_status,
+    )
+    _reconcile_so_and_resource_report(
+        features,
+        key="multi_extraction_expanded",
+        name="Multi Extraction Expanded (4★/5★ + Unique/Legendary, Cap 99)",
+        active_status="Active (cap 99, 4★/5★ + Unique/Legendary rows)",
+        inner_zip=inner_zip,
+        inspector=lambda z: inspect_multi_extraction_expanded_assets(
+            z, datapack=datapack
+        ),
+        missing_archive_detail=(
+            missing_detail
+            or "assets/fwt_resources_v1.zip is missing; stringtable cap sentence unchecked"
         ),
         missing_status=missing_status,
     )
@@ -4573,6 +4614,11 @@ def inspect_apk(apk_path: Path | str) -> InspectionReport:
                 )
                 report.features.update(inspect_dex(dex_data, so_data))
 
+            datapack_data: bytes | None = None
+            datapack_name = "assets/bin/Data/datapack.unity3d"
+            if datapack_name in names:
+                datapack_data = zf.read(datapack_name)
+
             resources_name = "assets/fwt_resources_v1.zip"
             if resources_name in names:
                 try:
@@ -4580,7 +4626,9 @@ def inspect_apk(apk_path: Path | str) -> InspectionReport:
                         zf.open(resources_name) as inner_file,
                         zipfile.ZipFile(inner_file) as inner_zip,
                     ):
-                        _inspect_apk_resources(inner_zip, report.features)
+                        _inspect_apk_resources(
+                            inner_zip, report.features, datapack=datapack_data
+                        )
                 except Exception as exc:
                     # An unreadable resource archive must invalidate every
                     # feature that depends on its client-side tables.
@@ -4865,6 +4913,10 @@ def expected_feature_keys(options: PatchOptions) -> dict[str, str]:
         expected["single_black_hammer"] = "Single Black Hammer (+16..+26)"
     if options.equipment_tier_upgrades:
         expected["equipment_tier_upgrades"] = "One Hammer per Equipment Tier"
+    if options.multi_extraction_expanded:
+        expected["multi_extraction_expanded"] = (
+            "Multi Extraction Expanded (4★/5★ + Unique/Legendary, Cap 99)"
+        )
     if options.single_gem_fang:
         expected["single_gem_fang"] = "Single Dragon Fang Opens All 3 Gem Slots"
     if options.upgrade_no_fail_above_20:
